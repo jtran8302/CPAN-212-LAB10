@@ -1,0 +1,76 @@
+# Docker Compose configuration for NorthStar Insurance Platform
+# Defines 4 services: MongoDB, Keycloak, Backend, Frontend
+
+version: "3.8"
+
+services:
+
+  # Database service - uses official MongoDB image
+  mongodb:
+    image: mongo:7.0
+    container_name: insurance-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - insurance-network
+
+  # Identity management service - uses official Keycloak image
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    container_name: insurance-keycloak
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    command: start-dev
+    ports:
+      - "8080:8080"
+    networks:
+      - insurance-network
+
+  # Backend API service - built from backend-api/Dockerfile
+  backend:
+    build:
+      context: ./backend-api
+      dockerfile: Dockerfile
+    container_name: insurance-backend
+    ports:
+      - "5001:5001"
+    environment:
+      NODE_ENV: production
+      PORT: 5001
+      MONGODB_URI: mongodb://mongodb:27017/insurance_platform
+      JWT_SECRET: super_secure_secret
+      JWT_EXPIRES_IN: 2h
+      FRONTEND_URL: http://localhost:3000
+      HTTPS_PFX_PATH: ./cert/server.pfx
+      HTTPS_PFX_PASSPHRASE: test123456
+    depends_on:
+      - mongodb
+    networks:
+      - insurance-network
+
+  # Frontend service - built from frontend-web/Dockerfile
+  frontend:
+    build:
+      context: ./frontend-web
+      dockerfile: Dockerfile
+    container_name: insurance-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: https://localhost:5001/api
+    depends_on:
+      - backend
+    networks:
+      - insurance-network
+
+# Internal network for container communication
+networks:
+  insurance-network:
+    driver: bridge
+
+# Persistent storage for MongoDB data
+volumes:
+  mongodb_data:
